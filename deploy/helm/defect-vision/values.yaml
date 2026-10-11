@@ -1,0 +1,46 @@
+image:
+  repository: your-registry.example.com/defect-vision
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+# Camera pipelines with a trained PyTorch model use an image built with --build-arg EXTRAS=torch.
+pipelineImage:
+  repository: your-registry.example.com/defect-vision-pipeline
+  tag: "0.1.0"
+
+api:
+  # Keep at 1 until station alerts fan out through Redis pub/sub (see README, next steps):
+  # each replica only pushes alerts to the screens connected to it.
+  replicaCount: 1
+  port: 8000
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 1Gi}
+
+# Plain settings shared by the API and the pipelines.
+env:
+  AWS_REGION: us-east-1
+  LLM_PROVIDER: bedrock
+  EMBEDDINGS_PROVIDER: titan
+  MIN_CONFIDENCE: "0.5"
+  ALERT_DEDUPE_SECONDS: "120"
+
+# A Secret you create yourself holding DATABASE_URL, REDIS_URL, BEDROCK_MODEL_ID, S3_BUCKET and
+# ALERT_WEBHOOK_URL. Nothing secret goes in this file.
+existingSecret: defect-vision-secrets
+
+# Service account bound to an IAM role (IRSA on EKS) that can call Bedrock and write to the S3 bucket.
+serviceAccountName: ""
+
+# One Deployment per camera. Each runs: camera -> OpenCV -> detector -> POST /defects.
+cameras:
+  - name: station-01-cam-01
+    env:
+      STATION_ID: STATION-01
+      CAMERA_ID: CAM-01
+      CAMERA_SOURCE: rtsp://camera-01.plant.local:554/stream1
+      DETECTOR: torch
+      MODEL_PATH: /app/models/defects.pt
+    resources:
+      requests: {cpu: "1", memory: 2Gi}
+      limits: {memory: 3Gi}

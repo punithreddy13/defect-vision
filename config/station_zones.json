@@ -1,0 +1,17 @@
+{
+  "station_id": "STATION-01",
+  "camera_id": "CAM-01",
+  "frame_size": [1280, 720],
+  "zones": [
+    {"part": "hood",                 "x": 380, "y": 120, "w": 520, "h": 180},
+    {"part": "front_bumper",         "x": 300, "y": 520, "w": 680, "h": 180},
+    {"part": "headlamp_left",        "x": 300, "y": 380, "w": 200, "h": 120},
+    {"part": "headlamp_right",       "x": 780, "y": 380, "w": 200, "h": 120},
+    {"part": "front_fender_left",    "x": 60,  "y": 260, "w": 240, "h": 300},
+    {"part": "front_fender_right",   "x": 980, "y": 260, "w": 240, "h": 300},
+    {"part": "brake_caliper",        "x": 80,  "y": 560, "w": 160, "h": 140}
+  ],
+  "ignore": [
+    {"name": "vin_tag",              "x": 1020, "y": 20,  "w": 240, "h": 240}
+  ]
+}

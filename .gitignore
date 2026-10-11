@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# local runtime data
+*.db
+artifacts/
+
+# camera footage and model weights are large: keep them in S3, not git
+*.mp4
+*.avi
+*.pt
+*.pth
+models/

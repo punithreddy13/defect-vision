@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Defect alerts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  /* Andon board: the colour of the band is the line's state, readable from across the station. */
+  :root {
+    --steel: #E3E7EA;
+    --plate: #F7F9FA;
+    --ink: #14202B;
+    --muted: #4F5D69;
+    --rule: #C3CBD1;
+    --red: #C8102E;
+    --amber: #F2A900;
+    --green: #1E7B3C;
+    --minor: #85929C;
+    --focus: #1F5FBF;
+    --condensed: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+    --body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --gutter: clamp(1rem, 4vw, 3rem);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--steel); color: var(--ink); font: 400 1.125rem/1.45 var(--body); }
+
+  .band { padding: 1.5rem var(--gutter) 1.75rem; background: var(--green); color: #fff; }
+  .band[data-level="major"] { background: var(--amber); color: var(--ink); }
+  .band[data-level="critical"] { background: var(--red); }
+  .band h1 { margin: 0; font: 700 clamp(2rem, 6vw, 4.5rem)/1 var(--condensed); overflow-wrap: anywhere; }
+  .band p { margin: .5rem 0 0; font: 600 clamp(1.25rem, 2.6vw, 1.75rem)/1.2 var(--condensed); }
+  .band.flash { animation: flash .45s steps(1) 6; }
+  @keyframes flash { 50% { filter: brightness(1.4); } }
+  @media (prefers-reduced-motion: reduce) { .band.flash { animation: none; } }
+
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem;
+         padding: 1rem var(--gutter); border-bottom: 1px solid var(--rule); }
+  .station { font: 600 1.5rem/1 var(--condensed); }
+  .link { color: var(--muted); }
+  .link[data-state="live"]::before { content: ""; display: inline-block; width: .6em; height: .6em;
+         margin-right: .4em; border-radius: 50%; background: var(--green); }
+  .link[data-state="down"] { color: var(--red); font-weight: 600; }
+  .badge { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
+  input { font: inherit; width: 10rem; padding: .55rem .75rem; border: 2px solid var(--rule);
+          border-radius: 4px; background: #fff; color: var(--ink); }
+  button { min-height: 48px; padding: .7rem 1.25rem; border: 2px solid var(--ink); border-radius: 4px;
+           background: var(--ink); color: #fff; font: 600 1.125rem/1 var(--body); cursor: pointer; }
+  button.quiet { background: transparent; color: var(--ink); }
+  button:disabled { opacity: .5; cursor: progress; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  main { padding: 1.25rem var(--gutter) 3rem; }
+  h2 { margin: 0 0 1rem; font: 600 1.625rem/1.2 var(--condensed); }
+  ol { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+
+  .defect { display: grid; grid-template-columns: 14px 1fr auto; background: var(--plate);
+            border: 1px solid var(--rule); }
+  .lamp { background: var(--amber); }
+  .defect[data-severity="critical"] .lamp { background: var(--red); }
+  .defect[data-severity="minor"] .lamp { background: var(--minor); }
+  .info { min-width: 0; padding: 1rem 1.25rem; }
+  .vin { font: 700 1.875rem/1.05 var(--condensed); overflow-wrap: anywhere; }
+  .what { margin-top: .15rem; font-weight: 600; font-size: 1.25rem; }
+  .meta { color: var(--muted); font-size: 1rem; }
+  .instruction { max-width: 60ch; margin: .6rem 0 0; padding-left: .75rem; border-left: 3px solid var(--ink);
+                 font-weight: 500; }
+  .note { max-width: 70ch; margin: .35rem 0 0; color: var(--muted); font-size: 1rem; }
+  .error { margin: .5rem 0 0; color: var(--red); font-size: 1rem; font-weight: 600; }
+  .actions { display: flex; flex-direction: column; align-items: flex-end; gap: .75rem; padding: 1rem; }
+  .actions img { display: block; width: 168px; height: 126px; object-fit: cover; border: 1px solid var(--rule);
+                 background: #fff; }
+  .empty { max-width: 60ch; color: var(--muted); }
+
+  @media (max-width: 640px) {
+    .defect { grid-template-columns: 10px 1fr; }
+    .actions { grid-column: 2; flex-direction: row; align-items: center; padding: 0 1.25rem 1rem; }
+    .actions img { width: 96px; height: 72px; }
+    .vin { font-size: 1.5rem; }
+    .badge { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="band" id="band" data-level="clear" role="status" aria-live="assertive">
+  <h1 id="band-title">No open defects</h1>
+  <p id="band-detail">Vehicles at this station can move on.</p>
+</header>
+
+<div class="bar">
+  <span class="station" id="station">All stations</span>
+  <span class="link" id="link" data-state="connecting">Connecting to the cameras…</span>
+  <label class="badge">Badge ID <input id="badge" autocomplete="off" spellcheck="false"></label>
+  <button class="quiet" id="sound" type="button" aria-pressed="false">Turn on alert sound</button>
+</div>
+
+<main>
+  <h2 id="count">Open defects</h2>
+  <ol id="list"></ol>
+  <p class="empty" id="empty">Defects found by the cameras appear here the moment they are reported.</p>
+</main>
+
+<script>
+  const station = new URLSearchParams(location.search).get("station");
+  const open = new Map();
+  const rank = { critical: 2, major: 1, minor: 0 };
+  const $ = id => document.getElementById(id);
+  const ui = { band: $("band"), title: $("band-title"), detail: $("band-detail"), link: $("link"),
+               badge: $("badge"), sound: $("sound"), list: $("list"), empty: $("empty"), count: $("count") };
+  const defaultInstruction = {
+    critical: "Hold this vehicle before the next station.",
+    major: "Send this vehicle to the rework bay.",
+    minor: "Log it for final touch-up. The vehicle can move on.",
+  };
+  let soundOn = false, audio = null, retry = 1000;
+
+  if (station) $("station").textContent = `Station ${station}`;
+  try { ui.badge.value = localStorage.getItem("badge") || ""; } catch {}
+  ui.badge.addEventListener("change", () => { try { localStorage.setItem("badge", ui.badge.value.trim()); } catch {} });
+
+  const words = s => (s || "").replace(/_/g, " ");
+  const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const relevant = d => !station || d.station_id === station;
+  const instruction = d => d.investigation?.action?.message || defaultInstruction[d.severity];
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function render() {
+    const items = [...open.values()].sort((a, b) =>
+      rank[b.severity] - rank[a.severity] || new Date(b.created_at) - new Date(a.created_at));
+    ui.list.replaceChildren(...items.map(row));
+    ui.empty.hidden = items.length > 0;
+    ui.count.textContent = items.length ? `Open defects (${items.length})` : "Open defects";
+    renderBand(items);
+  }
+
+  function renderBand(items) {
+    const top = items[0];
+    if (!top) {
+      ui.band.dataset.level = "clear";
+      ui.title.textContent = "No open defects";
+      ui.detail.textContent = "Vehicles at this station can move on.";
+    } else if (top.severity === "minor") {
+      ui.band.dataset.level = "clear";
+      ui.title.textContent = "Minor defects only";
+      ui.detail.textContent = `${items.length} to log for final touch-up. Vehicles can move on.`;
+    } else {
+      ui.band.dataset.level = top.severity;
+      ui.title.textContent = top.severity === "critical"
+        ? `Hold vehicle ${top.vehicle_id}` : `Send vehicle ${top.vehicle_id} to rework`;
+      ui.detail.textContent = `${capital(words(top.defect_type))} on the ${words(top.part)}.`;
+    }
+  }
+
+  function row(d) {
+    const item = el("li", "defect");
+    item.dataset.severity = d.severity;
+    const info = el("div", "info");
+    const time = new Date(d.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    info.append(
+      el("div", "vin", d.vehicle_id),
+      el("div", "what", `${capital(words(d.defect_type))} on the ${words(d.part)}`),
+      el("div", "meta", `${capital(d.severity)}, found at ${time} by ${d.camera_id}, ${Math.round(d.confidence * 100)}% confidence`),
+      el("p", "instruction", instruction(d)),
+    );
+    const inv = d.investigation;
+    if (inv?.error) info.append(el("p", "note", "The manual lookup failed. Follow the standard procedure for this defect."));
+    else if (inv?.diagnosis?.recommended_fix) info.append(el("p", "note", `From the manual: ${inv.diagnosis.recommended_fix}`));
+    else if (!inv && d.severity !== "minor") info.append(el("p", "note", "Looking up the repair manual…"));
+
+    const actions = el("div", "actions");
+    if (d.image_url) {
+      const link = el("a");
+      link.href = d.image_url; link.target = "_blank"; link.rel = "noopener";
+      const img = el("img");
+      img.src = d.image_url; img.loading = "lazy";
+      img.alt = `Photo of the ${words(d.defect_type)} on vehicle ${d.vehicle_id}`;
+      link.append(img);
+      actions.append(link);
+    }
+    const button = el("button", null, "Acknowledge");
+    button.type = "button";
+    button.addEventListener("click", () => acknowledge(d, button, info));
+    actions.append(button);
+    item.append(el("div", "lamp"), info, actions);
+    return item;
+  }
+
+  async function acknowledge(d, button, info) {
+    info.querySelector(".error")?.remove();
+    const worker = ui.badge.value.trim();
+    if (!worker) {
+      info.append(el("p", "error", "Enter your badge ID at the top, then acknowledge."));
+      ui.badge.focus();
+      return;
+    }
+    button.disabled = true;
+    try {
+      const response = await fetch(`/defects/${encodeURIComponent(d.id)}/ack`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ worker_id: worker }),
+      });
+      if (!response.ok) throw new Error(`the server answered ${response.status}`);
+      open.delete(d.id);
+      render();
+    } catch (error) {
+      button.disabled = false;
+      info.append(el("p", "error", `Not acknowledged: ${error.message}. Try again.`));
+    }
+  }
+
+  function alarm() {
+    ui.band.classList.remove("flash");
+    void ui.band.offsetWidth;  // restart the animation
+    ui.band.classList.add("flash");
+    if (!soundOn || !audio) return;
+    const start = audio.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const tone = audio.createOscillator(), gain = audio.createGain();
+      tone.type = "square"; tone.frequency.value = 880; gain.gain.value = 0.08;
+      tone.connect(gain).connect(audio.destination);
+      tone.start(start + i * 0.35); tone.stop(start + i * 0.35 + 0.2);
+    }
+  }
+
+  ui.sound.addEventListener("click", async () => {
+    soundOn = !soundOn;
+    if (soundOn) { audio ||= new AudioContext(); await audio.resume(); }
+    ui.sound.textContent = soundOn ? "Turn off alert sound" : "Turn on alert sound";
+    ui.sound.setAttribute("aria-pressed", String(soundOn));
+  });
+
+  async function loadOpen() {
+    const query = new URLSearchParams({ status: "open", limit: "100" });
+    if (station) query.set("station_id", station);
+    const response = await fetch(`/defects?${query}`);
+    if (!response.ok) return;
+    open.clear();
+    for (const d of await response.json()) open.set(d.id, d);
+    render();
+  }
+
+  function handle(message) {
+    const d = message.defect;
+    if (!d || !relevant(d)) return;
+    if (message.type === "defect") {
+      open.set(d.id, d);
+      render();
+      if (d.severity === "critical") alarm();
+    } else if (message.type === "investigation" && open.has(d.id)) {
+      open.set(d.id, d);
+      render();
+    } else if (message.type === "ack") {
+      open.delete(d.id);
+      render();
+    }
+  }
+
+  function setLink(state, text) { ui.link.dataset.state = state; ui.link.textContent = text; }
+
+  function connect() {
+    const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/alerts`);
+    socket.onopen = () => { retry = 1000; setLink("live", "Live"); loadOpen(); };
+    socket.onmessage = event => handle(JSON.parse(event.data));
+    socket.onclose = () => {
+      setLink("down", `No connection to the server. Retrying in ${Math.round(retry / 1000)} s`);
+      setTimeout(connect, retry);
+      retry = Math.min(retry * 2, 30000);
+    };
+  }
+
+  render();
+  connect();
+</script>
+</body>
+</html>

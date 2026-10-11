@@ -1,0 +1,43 @@
+{{- range .Values.cameras }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ .name }}
+  labels:
+    {{- include "defect-vision.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: pipeline
+    defect-vision/camera: {{ .name }}
+spec:
+  replicas: 1  # exactly one reader per camera
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      defect-vision/camera: {{ .name }}
+  template:
+    metadata:
+      labels:
+        {{- include "defect-vision.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: pipeline
+        defect-vision/camera: {{ .name }}
+    spec:
+      {{- with $.Values.serviceAccountName }}
+      serviceAccountName: {{ . }}
+      {{- end }}
+      containers:
+        - name: pipeline
+          image: "{{ $.Values.pipelineImage.repository }}:{{ $.Values.pipelineImage.tag }}"
+          command: ["python", "-m", "defect_vision.pipeline"]
+          env:
+            - name: API_URL
+              value: "http://{{ $.Release.Name }}-api"
+            {{- include "defect-vision.env" $ | nindent 12 }}
+            {{- range $key, $value := .env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+{{- end }}

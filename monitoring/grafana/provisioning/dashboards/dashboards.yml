@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: defect-vision
+    folder: Defect Vision
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

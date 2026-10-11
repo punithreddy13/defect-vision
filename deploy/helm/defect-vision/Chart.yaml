@@ -1,0 +1,6 @@
+apiVersion: v2
+name: defect-vision
+description: Defect detection API, station screens and one camera pipeline per camera
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

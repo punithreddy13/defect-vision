@@ -1,0 +1,78 @@
+# Local stack: API + Postgres + Redis + Prometheus + Grafana.
+#   docker compose up --build
+# Camera pipeline too (set CAMERA_SOURCE and REFERENCE_IMAGE in .env first):
+#   docker compose --profile camera up --build
+
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://defects:defects@postgres:5432/defects
+      REDIS_URL: redis://redis:6379/0
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-}
+      EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-hash}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      # For Bedrock/S3 from your laptop, pass credentials through:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+    volumes:
+      - artifacts:/app/artifacts
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+
+  pipeline:
+    build: .
+    profiles: ["camera"]
+    command: ["python", "-m", "defect_vision.pipeline"]
+    environment:
+      API_URL: http://api:8000
+      STATION_ID: ${STATION_ID:-STATION-01}
+      CAMERA_ID: ${CAMERA_ID:-CAM-01}
+      CAMERA_SOURCE: ${CAMERA_SOURCE:-}
+      DETECTOR: ${DETECTOR:-classic}
+      REFERENCE_IMAGE: ${REFERENCE_IMAGE:-}
+    volumes:
+      - ./config:/app/config:ro
+    depends_on: [api]
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: defects
+      POSTGRES_PASSWORD: defects
+      POSTGRES_DB: defects
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U defects"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    ports: ["9090:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus]
+
+volumes:
+  pgdata:
+  artifacts:
