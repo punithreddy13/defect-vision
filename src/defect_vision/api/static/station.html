@@ -147,7 +147,12 @@
     const shown = filter === "all" ? items : items.filter(d => d.severity === filter);
     ui.list.replaceChildren(...shown.map(row));
     ui.empty.hidden = shown.length > 0;
-    ui.count.textContent = items.length ? `Open defects (${items.length})` : "Open defects";
+    ui.empty.textContent = items.length
+      ? `No ${filter} defects right now.`
+      : "Defects found by the cameras appear here the moment they are reported.";
+    ui.count.textContent = !items.length ? "Open defects"
+      : filter === "all" ? `Open defects (${items.length})`
+      : `Open defects (showing ${shown.length} of ${items.length})`;
     renderBand(items);
   }
 
