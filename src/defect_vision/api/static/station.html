@@ -73,6 +73,8 @@
   .actions img { display: block; width: 168px; height: 126px; object-fit: cover; border: 1px solid var(--rule);
                  background: #fff; }
   .empty { max-width: 60ch; color: var(--muted); }
+  .filters { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
+  .filters button[aria-pressed="true"] { background: var(--ink); color: #fff; }
 
   @media (max-width: 640px) {
     .defect { grid-template-columns: 10px 1fr; }
@@ -98,6 +100,12 @@
 
 <main>
   <h2 id="count">Open defects</h2>
+  <div class="filters" id="filters">
+    <button class="quiet" type="button" data-level="all" aria-pressed="true">All</button>
+    <button class="quiet" type="button" data-level="critical" aria-pressed="false">Critical</button>
+    <button class="quiet" type="button" data-level="major" aria-pressed="false">Major</button>
+    <button class="quiet" type="button" data-level="minor" aria-pressed="false">Minor</button>
+  </div>
   <ol id="list"></ol>
   <p class="empty" id="empty">Defects found by the cameras appear here the moment they are reported.</p>
 </main>
@@ -115,6 +123,7 @@
     minor: "Log it for final touch-up. The vehicle can move on.",
   };
   let soundOn = false, audio = null, retry = 1000;
+  let filter = "all";
 
   if (station) $("station").textContent = `Station ${station}`;
   try { ui.badge.value = localStorage.getItem("badge") || ""; } catch {}
@@ -135,11 +144,14 @@
   function render() {
     const items = [...open.values()].sort((a, b) =>
       rank[b.severity] - rank[a.severity] || new Date(b.created_at) - new Date(a.created_at));
-    ui.list.replaceChildren(...items.map(row));
-    ui.empty.hidden = items.length > 0;
+    const shown = filter === "all" ? items : items.filter(d => d.severity === filter);
+    ui.list.replaceChildren(...shown.map(row));
+    ui.empty.hidden = shown.length > 0;
     ui.count.textContent = items.length ? `Open defects (${items.length})` : "Open defects";
     renderBand(items);
   }
+
+  
 
   function renderBand(items) {
     const top = items[0];
@@ -235,6 +247,12 @@
     ui.sound.textContent = soundOn ? "Turn off alert sound" : "Turn on alert sound";
     ui.sound.setAttribute("aria-pressed", String(soundOn));
   });
+
+  document.querySelectorAll("#filters button").forEach(b => b.addEventListener("click", () => {
+    filter = b.dataset.level;
+    document.querySelectorAll("#filters button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    render();
+  }));
 
   async function loadOpen() {
     const query = new URLSearchParams({ status: "open", limit: "100" });
